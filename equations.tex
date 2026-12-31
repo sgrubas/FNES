@@ -1,0 +1,213 @@
+% Made from the text of FNES's equations, which was checked against the package. Compile in this folder: pdflatex equations.tex, twice.
+\documentclass[11pt]{article}
+\usepackage[a4paper, margin=21mm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern, amsmath, amssymb, graphicx, parskip, microtype}
+\usepackage[hidelinks, pdftitle={The equations of FNES}, pdfauthor={Serafim Grubas}]{hyperref}
+\setcounter{secnumdepth}{0}
+\allowdisplaybreaks
+\title{The equations of FNES,\\the Fermat-Newton eikonal solver}
+\author{Serafim Grubas}
+\date{December 2026}
+\begin{document}
+\maketitle
+
+From the coordinates of a source \(\mathbf x_s\) and a receiver \(\mathbf x_r\), each \((x, z)\) or \((x, y, z)\), to the traveltime, the ray and their
+derivatives, in the order in which FNES computes them. Parts 1 to 4 are the boxes of the figure below.
+
+\begin{center}\includegraphics[width=0.86\linewidth]{idea.png}\end{center}
+
+\section{The problem}
+
+The eikonal equation (left) and Fermat's principle (right) have the same solution, the first arrival:
+
+\begin{equation}
+|\nabla T(\mathbf x)| = \frac{1}{v(\mathbf x)}, \quad T(\mathbf x_s) = 0 \qquad \Longleftrightarrow \qquad T(\mathbf x_s, \mathbf x_r) = \min_{\text{paths from } \mathbf x_s \text{ to } \mathbf x_r} \int \frac{ds}{v(\mathbf x)}
+\end{equation}
+
+The velocity \(v\) is a formula, or a spline through samples: a sum of quintic B-splines \(B\), one around every sample \(\mathbf x_m\), with the
+grid's spacings \(\Delta_x, \Delta_z\) (and \(\Delta_y\)). \(\sigma = 1 / v\) is the slowness. Both have first and second derivatives in closed form. (Beyond a \texttt{wall} a steep
+term is added to \(\sigma\), which keeps the rays in the box.)
+
+\begin{equation}
+v(x, z) = \sum_m c_m \, B\!\left(\frac{x - x_m}{\Delta_x}\right) B\!\left(\frac{z - z_m}{\Delta_z}\right), \qquad \sigma = \frac{1}{v}, \qquad \nabla \sigma = -\frac{\nabla v}{v^2}
+\end{equation}
+
+\section{Part 1. Global functions: from coordinates to a ray and its traveltime}
+
+\emph{Coordinates to polynomials.} Every coordinate is scaled to the box, \(-1 \le \xi \le 1\); for one source these are the receiver's coordinates, for
+pairs those of the midpoint, and the differences:
+
+\begin{equation}
+\text{one source:} \; \xi_x = \frac{2 x_r - x_{\min} - x_{\max}}{x_{\max} - x_{\min}} \quad \text{pairs:} \; \xi_x = \frac{x_s + x_r - x_{\min} - x_{\max}}{x_{\max} - x_{\min}}, \quad \xi'_x = \frac{x_r - x_s}{x_{\max} - x_{\min}}
+\end{equation}
+
+and in the same way for \(z\) and \(y\). Their polynomials are products of Chebyshev polynomials \(C_0 = 1\), \(C_1 = \xi\), \(C_2 = 2 \xi^2 - 1\),
+\(C_3 = 4 \xi^3 - 3 \xi\) up to a total degree of 3 (2 for pairs in 3-D):
+
+\begin{equation}
+\Phi_\alpha(\boldsymbol\xi) = C_{\alpha_1}(\xi_1) \, C_{\alpha_2}(\xi_2) \cdots, \qquad \alpha_1 + \alpha_2 + \dots \le 3
+\end{equation}
+
+\emph{Polynomials to a heading.} A head is a table of weights \(\theta\). It gives the eight numbers \(a_j\) of a ray, and these the heading \(h(t)\): the
+angle between the ray and the straight line from source to receiver, at the fraction \(t\) of the ray's length. \(P_j\) are the Legendre polynomials on
+\(0 \le t \le 1\), scaled to a mean square of 1: \(P_1 = \sqrt 3 \, (2t - 1)\), \(P_2 = \sqrt 5 \, (6t^2 - 6t + 1)\), and so on.
+
+\begin{equation}
+a_j = \sum_\alpha \theta_{j\alpha} \, \Phi_\alpha(\boldsymbol\xi), \quad j = 1 \dots 8, \qquad\qquad h(t) = a_0 + \sum_{j=1}^{8} a_j P_j(t)
+\end{equation}
+
+The weights are all that is trained and stored: 80 numbers per head for one source in 2-D, 140 for pairs, 480 and 336 in 3-D. Pairs use only
+those terms for which the pair \((\mathbf x_r, \mathbf x_s)\) gets the ray of \((\mathbf x_s, \mathbf x_r)\) in reverse, so that \(T(a, b) = T(b, a)\).
+
+\emph{Heading to a ray.} With \(\mathbf e\) the unit vector from source to receiver and \(\mathbf e_\perp\) the one across it, the heading gives the ray's
+direction \(\mathbf u\), and the integral of the direction gives its points. The angle \(a_0\) and the length \(\ell\) follow from the ray's end:
+
+\begin{equation}
+\mathbf u(t) = \cos h(t) \, \mathbf e + \sin h(t) \, \mathbf e_\perp, \qquad \mathbf x(t) = \mathbf x_s + \ell \int_0^t \mathbf u \, d\tau
+\end{equation}
+
+\begin{equation}
+\mathbf x(1) = \mathbf x_r: \qquad \int_0^1 \sin h \, dt = 0 \;\; \text{gives } a_0, \qquad \ell = \frac{|\mathbf x_r - \mathbf x_s|}{\int_0^1 \cos h \, dt}
+\end{equation}
+
+In 2-D both are formulas. With the heading without \(a_0\), \(\tilde h(t) = \sum_j a_j P_j(t)\):
+
+\begin{equation}
+c = \int_0^1 \cos \tilde h \, dt, \quad s = \int_0^1 \sin \tilde h \, dt, \qquad a_0 = -\operatorname{atan2}(s, c), \qquad \ell = \frac{|\mathbf x_r - \mathbf x_s|}{\sqrt{c^2 + s^2}}
+\end{equation}
+
+So \(a_0\) turns the curve until it ends on the straight line, and \(\ell\) stretches it to the receiver. In 3-D \(a_j\) and \(\mathbf h\) are vectors across
+\(\mathbf e\), \(\mathbf u = \cos|\mathbf h| \, \mathbf e + \sin|\mathbf h| \, \mathbf h / |\mathbf h|\), and \(\mathbf a_0\) takes a few Newton steps.
+
+\emph{Quadrature.} The integrals become sums. The ray is cut into sections with the 8 nodes of Gauss-Legendre quadrature in each (16 sections in training). Let
+\(t_i\) be all nodes of the ray and \(w_i\) their weights, with \(\sum w_i = 1\). The matrix \(W_{ik}\) integrates up to the node \(t_i\): whole sections by
+their weights, and in the last one the polynomial through its 8 values.
+
+\begin{equation}
+\int_0^1 f \, dt = \sum_i w_i f(t_i), \qquad \int_0^{t_i} f \, dt = \sum_k W_{ik} f(t_k)
+\end{equation}
+
+\begin{equation}
+\mathbf u_i = \mathbf u(t_i), \qquad \mathbf x_i = \mathbf x_s + \ell \sum_k W_{ik} \mathbf u_k, \qquad \boxed{\; T = \ell \sum_i \frac{w_i}{v(\mathbf x_i)} \;}
+\end{equation}
+
+So \(T\) is a finite formula, \((\mathbf x_s, \mathbf x_r) \to \boldsymbol\xi \to \Phi_\alpha \to a_j \to h \to \mathbf u_i \to \mathbf x_i \to T\), and
+so are its derivatives, by the chain rule. No step takes a finite difference.
+
+\section{Part 2. One head per branch: Fermat's principle as the loss}
+
+Behind a slow zone rays cross, and several of them reach the same point (a caustic): the first arrival changes from one branch of rays to another. One
+smooth function cannot follow that. \(K\) heads \(\theta^{(1)} \dots \theta^{(K)}\) propose \(K\) rays, and the fastest one counts. No path is faster than the first
+arrival, so the best heads are those with the lowest mean over \(N\) random queries \(q_n\) (4000 receivers or 16000 pairs):
+
+\begin{equation}
+\boxed{\; F(\theta) = \frac{1}{N} \sum_{n=1}^{N} \; \min_{b = 1 \dots K} T\big(q_n; \theta^{(b)}\big) \;\to\; \min \;}
+\end{equation}
+
+This needs no data and no other solver. Every head is trained on the queries where it is the fastest, so the heads divide the branches among themselves.
+
+\emph{The derivatives of one ray's time.} \(a_0\) and \(\ell\) are tied to the other numbers by the ray's end; a multiplier \(\boldsymbol\lambda\) takes care of that:
+
+\begin{equation}
+\mathcal L = T + \boldsymbol\lambda \cdot \big(\mathbf x(1) - \mathbf x_r\big), \qquad \frac{\partial \mathcal L}{\partial a_0} = \frac{\partial \mathcal L}{\partial \ell} = 0 \;\; \text{give } \boldsymbol\lambda
+\end{equation}
+
+\begin{equation}
+\frac{\partial T}{\partial a_j} = \ell \int_0^1 P_j(t) \; \mathbf u'(t) \cdot \mathbf p(t) \, dt, \qquad \mathbf u' = \frac{\partial \mathbf u}{\partial h}, \qquad \mathbf p(t) = \boldsymbol\lambda + \ell \int_t^1 \nabla \sigma(\mathbf x) \, d\tau
+\end{equation}
+
+by the same nodes and weights. The second derivatives \(\partial^2 T / \partial a_j \partial a_k\) follow in the same way, with \(\nabla \nabla \sigma\).
+
+\emph{Newton's step for the heads.} The \(a_j\) are linear in the weights, so a head's gradient \(g\) and Hessian \(H\) are sums over its queries:
+
+\begin{equation}
+g_{j\alpha} = \sum_n \Phi_\alpha(\boldsymbol\xi_n) \frac{\partial T_n}{\partial a_j}, \qquad H_{j\alpha, \, k\beta} = \sum_n \Phi_\alpha(\boldsymbol\xi_n) \, \Phi_\beta(\boldsymbol\xi_n) \frac{\partial^2 T_n}{\partial a_j \, \partial a_k}, \qquad H = Q \Lambda Q^{\mathsf T}
+\end{equation}
+
+\begin{equation}
+\theta \;\leftarrow\; \theta - Q \, \big(|\Lambda| + \mu \, \overline{|\Lambda|} \, I\big)^{-1} Q^{\mathsf T} g
+\end{equation}
+
+The absolute values of the eigenvalues \(\Lambda\) (their mean is \(\overline{|\Lambda|}\)) make every step go down. The damping \(\mu\) grows until \(F\) falls, and shrinks
+after good steps. The heads start as a fan of arcs, and the training ends when ten steps lower \(F\) by less than \(10^{-4}\) of it.
+
+\section{Part 3. Ray bending: Newton's steps for one ray}
+
+The heads' rays are close, but not exact. At the requested points the polynomials are left behind: every direction \(\mathbf u_i\) of a proposed ray may
+now turn by an angle \(z_i\) of its own (two in 3-D). With \(\mathcal L\) as above, a function of all \(z_i\), of \(\ell\) and of \(\boldsymbol\lambda\):
+
+\begin{equation}
+\mathcal L = \ell \sum_i w_i \, \sigma(\mathbf x_i) + \boldsymbol\lambda \cdot \Big(\ell \sum_i w_i \mathbf u_i - (\mathbf x_r - \mathbf x_s)\Big), \qquad \mathbf p_i = \boldsymbol\lambda + \frac{\ell}{w_i} \sum_m w_m W_{mi} \nabla \sigma(\mathbf x_m)
+\end{equation}
+
+\begin{equation}
+\frac{\partial \mathcal L}{\partial z_i} = \ell \, w_i \, \mathbf u'_i \cdot \mathbf p_i, \qquad \frac{\partial^2 \mathcal L}{\partial z_i \, \partial z_k} = \ell^3 \sum_m w_m W_{mi} W_{mk} \; \mathbf u_i'^{\mathsf T} \, \nabla \nabla \sigma(\mathbf x_m) \, \mathbf u'_k \; - \; \delta_{ik} \, \ell \, w_i \, \mathbf u_i \cdot \mathbf p_i
+\end{equation}
+
+A Newton step solves one linear system for all unknowns, and turns the directions:
+
+\begin{equation}
+\nabla^2 \mathcal L \; \begin{pmatrix} z \\ \delta \ell \\ \delta \boldsymbol\lambda \end{pmatrix} = - \nabla \mathcal L, \qquad \mathbf u_i \;\leftarrow\; \cos z_i \, \mathbf u_i + \sin z_i \, \mathbf u'_i
+\end{equation}
+
+At its end \(\mathbf u'_i \cdot \mathbf p_i = 0\) at every node: the equation of a ray. Near the minimum every step squares the error, so a few steps reach rounding. The
+system couples a section only to the next one, and one sweep along the ray solves it exactly; where \(T\) has no minimum near by, a damping is added to its diagonal.
+Every head's ray takes four steps on 8 sections, and those within 1 \% of the best are finished. The sections of the best ray are halved until that
+changes nothing, and the finished ray is checked at points about one sample apart, so that no thin layer is missed. Then
+
+\begin{equation}
+T(q) = \min_{b} \, T_b(q)
+\end{equation}
+
+\emph{Neighbours.} Every query \(q\) is compared with its 8 nearest queries \(q_n = q - \delta\): around a receiver on a square grid in 2-D, the rest of the 3 x 3 block. Their times are
+carried to \(q\) by their first and second derivatives (part 4). Where that promises an earlier arrival, the query is solved again from that neighbour's ray, until nothing changes:
+
+\begin{equation}
+T(q_n) + \frac{\partial T}{\partial q} \cdot \delta + \frac12 \, \delta^{\mathsf T} \frac{\partial^2 T}{\partial q^2} \, \delta \; < \; T(q)
+\end{equation}
+
+\emph{Thorough search, an option for pairs of points.} With \texttt{thorough=True} every pair starts again from pieces of other pairs' rays, because every piece of a first arrival is the first
+arrival between its own ends. The pieces are cut at tenths of the
+length and are at least 0.3 of it long. The 24 pieces, one per ray, whose ends are nearest to the pair's, there or back, are turned and stretched until they
+end at the pair's points. To these come 18 bent copies (54 in 3-D) of the pair's own ray \(\mathbf x(t)\), set aside across the line between its points:
+
+\begin{equation}
+\mathbf x(t) \;\pm\; w \, |\mathbf x_r - \mathbf x_s| \, \sin(m \pi t) \, \mathbf e_\perp, \qquad m = 1, 2, 3, \quad w = 0.05, \; 0.15, \; 0.45
+\end{equation}
+
+These starts take up to 16 Newton steps each, and those within 1 \% of the best are finished. Only rays that changed give new starts in the next round.
+
+A later arrival can still slip through, for pairs of points in rough models more often than with one source (the README says how often).
+
+\section{Part 4. Derivatives: everything else, from the last Newton step}
+
+The first derivatives are the slowness vectors at the ends of the ray. The second ones, with respect to both ends \(q = (\mathbf x_s, \mathbf x_r)\), come out of the matrix of
+the last step, with \(y = (z, \ell, \boldsymbol\lambda)\):
+
+\begin{equation}
+\frac{\partial T}{\partial \mathbf x_r} = -\boldsymbol\lambda = \frac{\mathbf u(1)}{v(\mathbf x_r)}, \qquad \frac{\partial T}{\partial \mathbf x_s} = -\frac{\mathbf u(0)}{v(\mathbf x_s)}, \qquad \frac{\partial^2 T}{\partial q^2} = \mathcal L_{qq} - \mathcal L_{qy} \, \mathcal L_{yy}^{-1} \, \mathcal L_{yq}
+\end{equation}
+
+With \(M\) the part of \(\partial^2 T / \partial \mathbf x_s \partial \mathbf x_r\) across the ray at both ends, the geometrical spreading \(S\) and the amplitude \(A\) in \(d\) dimensions are
+
+\begin{equation}
+S = \frac{1}{v(\mathbf x_s) \, |\det M|^{1 / (d - 1)}}, \qquad A = \sqrt{\frac{v(\mathbf x_r)}{v(\mathbf x_s)}} \; S^{-(d - 1) / 2}
+\end{equation}
+
+A small change \(\delta v\) of the velocity changes \(T\) along the unchanged ray only (Fermat's principle again). This gives the sensitivities for inverse problems:
+
+\begin{equation}
+\delta T = - \ell \sum_i w_i \, \frac{\delta v(\mathbf x_i)}{v(\mathbf x_i)^2}
+\end{equation}
+
+\section{References in the figure}
+
+{\small\begin{enumerate}\setlength{\itemsep}{0pt}\setlength{\parskip}{0pt}
+\item[{[1]}] S. Grubas, A. Duchkov, G. Loginov (2023). Neural Eikonal solver: Improving accuracy of physics-informed neural networks for solving eikonal equation in case of caustics. \emph{Journal of Computational Physics} 474, 111789.
+\item[{[2]}] B. R. Julian, D. Gubbins (1977). Three-dimensional seismic ray tracing. \emph{Journal of Geophysics} 43, 95--113.
+\item[{[3]}] J. Um, C. Thurber (1987). A fast algorithm for two-point seismic ray tracing. \emph{Bulletin of the Seismological Society of America} 77(3), 972--986.
+\end{enumerate}}
+
+\end{document}
