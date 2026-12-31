@@ -425,8 +425,8 @@ More numbers, and a check of the gallery by fast marching [12], are in [docs/acc
 
 ## Citation and license
 
-There is no research article on FNES yet, and no definite date for its publication. Until then, the software on Zenodo is the reference to cite; its BibTeX entry is
-in [CITATION.bib](CITATION.bib). FNES grew out of the neural eikonal solver [NES](https://github.com/sgrubas/NES), whose paper is [1].
+There is no research article on FNES yet, and no definite date for its publication. Until then, the software on Zenodo is the reference to cite:
+https://doi.org/10.5281/zenodo.25817705 (all versions). Its BibTeX entry is in [CITATION.bib](CITATION.bib). FNES grew out of the neural eikonal solver [NES](https://github.com/sgrubas/NES), whose paper is [1].
 
 Claude, the AI model of Anthropic, is a co-author of the commits and of the numerical tests. MIT license.
 
