@@ -1,0 +1,5 @@
+*.sh text eol=lf
+fnes/** text=auto eol=lf
+tests/** text=auto eol=lf
+notebooks/** text=auto eol=lf
+README.md text eol=lf
