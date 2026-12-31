@@ -1,0 +1,8 @@
+{
+  "title": "FNES: the Fermat-Newton eikonal solver",
+  "upload_type": "software",
+  "creators": [{"name": "Grubas, Serafim"}],
+  "description": "<p>FNES computes first-arrival traveltimes, rays, amplitudes and their derivatives in isotropic 2-D and 3-D velocity models, for one source or for any pair of points. Several smooth closed-form functions, one per branch of rays, are trained on Fermat's principle and give the neighbourhood of a ray; Newton's method then makes the ray exact.</p><p>This is a research project under active development. Commits and numerical tests are co-authored with Claude, the AI model of Anthropic.</p>",
+  "license": "MIT",
+  "keywords": ["eikonal equation", "traveltime", "ray tracing", "seismology", "geophysics"]
+}
