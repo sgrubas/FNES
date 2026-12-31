@@ -1,6 +1,6 @@
 # FNES: the Fermat-Newton eikonal solver
 
-First-arrival traveltimes, rays and amplitudes in 2-D and 3-D velocity models, for one source or for every pair of points. The media are isotropic: the
+First-arrival traveltimes, rays and amplitudes in 2-D and 3-D velocity models, for one source or for every pair of points. At nearly machine precision. The media are isotropic: the
 velocity does not depend on the direction of the ray.
 
 > **This is a research project under active development.** Its goal is an eikonal solver that is
